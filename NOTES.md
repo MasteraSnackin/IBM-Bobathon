@@ -1,47 +1,47 @@
 # What I checked, and what the agent got wrong
 
-I directed an AI agent (IBM Bob) through this job and checked its work against the tests and
-`verify.py` instead of taking its word that it was done.
+I used IBM Bob to do the fixing and I made myself check everything it did, using the tests and
+`verify.py`, rather than just believing it when it said it was finished.
 
 ## What the agent got wrong
-Nothing wrong ended up in the final code, but I found these problems along the way:
+Nothing wrong made it into the final code, but I hit a few problems on the way:
 
-- The agent's first attempt to write the five source files was interrupted and wrote nothing. The
-  tool reported "interrupted", so I had it redo the writes and read each patch before moving on.
-- Its first draft of `analyze.py` had a placeholder where the summary should be. `verify.py` would
-  not have caught that, so I had the summary rewritten with numbers taken from the real output.
-- The tests only expose the wear bug and the missing-reading bug, so I made it sweep the helper
-  files too. That found two quiet bugs no test catches:
-  - `fleet_utils.py` had `MILES_PER_KM = 1.609`. That is the factor upside down, so the UK
-    partner report overstated its miles by about 2.6 times. It is now 0.621371, so 100 km is
-    62.1 miles.
-  - `config_loader.py` split each line on every "=" and kept only the text before the second one,
-    so a setting value containing "=" was cut short. It now splits once.
-- One known problem is left alone on purpose: unknown keys in `settings.cfg` are silently ignored,
-  so a typo in a key name never shows up. Fixing it would change behaviour.
-- One decision to review: a car with no last-service reading is not flagged, and it is left out of
-  the average wear instead of being counted as 0%. Counting it as 0% would make the fleet look
-  healthier than it is.
+- Bob's first attempt to write the five source files got interrupted and wrote nothing. The tool
+  told me it was "interrupted", so I made it do the writes again and I read each patch.
+- Its first version of `analyze.py` had a placeholder where the summary should go. `verify.py`
+  would not have noticed, so I had the summary redone with the real numbers from the output.
+- The tests only show two bugs (the wear one and the missing reading one). I asked for a sweep of
+  the helper files as well, and that turned up two quiet bugs that no test catches:
+  - In `fleet_utils.py` the miles factor was `1.609`, which is upside down. The UK partner
+    report was showing about 2.6 times too many miles. It is now `0.621371`, so 100 km is 62.1
+    miles.
+  - In `config_loader.py` a setting with an "=" in its value got cut off, because the line was
+    split on every "=". It now splits once.
+- I left one thing alone on purpose: unknown keys in `settings.cfg` are ignored without a warning,
+  so a typo in a key name would never show. Fixing that changes behaviour, so I only noted it.
+- One choice you should look at: a car with no last-service reading is not flagged, and I leave it
+  out of the average wear rather than counting it as 0%. Counting it as 0% would make the fleet look
+  healthier than it really is.
 
 ## What I checked before I accepted its work
-- Before any change I ran the tests: 3 failed. Wear floored to 0%, so the 99% car was not flagged.
-  A missing reading defaulted to 0, so the 92,000 km car was flagged. And the report crashed on the
-  missing reading.
-- `wear_percent(14900, 15000)` now gives 99.33, and a test asserts it.
-- The 15000 km interval and the 80% threshold are unchanged in `km_wachter.py` and `settings.cfg`
-  (`settings.cfg` has no diff at all). A test asserts the code values and `verify.py` checks the
+- I ran the tests before changing anything: 3 failed. Wear was rounded down to 0%, so the 99% car
+  was not flagged. A missing reading counted as 0, so the 92,000 km car was flagged. And the report
+  crashed on the missing reading.
+- `wear_percent(14900, 15000)` now gives 99.33, and there is a test for it.
+- The 15000 km interval and the 80% threshold are the same in `km_wachter.py` and `settings.cfg`
+  (`settings.cfg` has no diff at all). A test checks the code values and `verify.py` checks the
   config values.
-- I grepped the source for `//` to confirm the integer division is gone.
-- Before deleting the dead helper functions I grepped for callers. None were used outside their own
-  file, apart from `get_setting`, which I replaced with `dict.get`.
-- I ran pytest (6 passed), ran `python verify.py` (11 of 11), and looked at the diff for unintended
-  changes.
+- I searched the source for `//` to make sure the integer division is gone.
+- Before deleting the unused helper functions I searched for who calls them. Nobody used them
+  outside their own file, except `get_setting`, which I swapped for `dict.get`.
+- I ran pytest (6 passed) and `python verify.py` (11 of 11), and I looked at the diff for changes
+  I did not want.
 
 ## What the data actually said
-Total mileage and age look like the obvious predictors, but they are not. Cars that broke down
+Total mileage and age look like the obvious answers, but they are not. Cars that broke down
 averaged 53,448 km and 5.9 years. Cars that kept going averaged 53,302 km and 5.9 years, so there
-is no gap. The columns that do separate the groups are km since last service (11,678 vs 7,261),
-average daily km (160 vs 131) and load factor (0.60 vs 0.51). The risk score in `analyze.py` uses
-only those three, weighted by how strongly each separates the groups. Eight of the top ten cars by
-score did break down. That is a sanity check, not a validated model, because it is scored on the
-same 120 cars it was built from.
+is no gap at all. The columns that do separate the two groups are km since last service (11,678
+vs 7,261), average daily km (160 vs 131) and load factor (0.60 vs 0.51). The risk score in
+`analyze.py` only uses those three, weighted by how strongly each one separates the groups. Eight
+of the top ten cars by score did break down. I see that as a sanity check and not a proven model,
+because it is scored on the same 120 cars it was built from.
